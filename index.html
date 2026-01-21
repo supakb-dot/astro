@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AstroVerse AR: Solar System Prototype v2</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; font-family: 'Kanit', sans-serif; }
+        #canvas-container { width: 100vw; height: 100vh; position: relative; z-index: 1; }
+        
+        /* Simulated Camera Background for AR Mode */
+        #ar-background {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: url('https://images.unsplash.com/photo-1497366216548-37526070297c?q=80&w=2301&auto=format&fit=crop') no-repeat center center/cover;
+            z-index: 0;
+            display: none;
+            filter: blur(2px);
+        }
+
+        /* UI Overlay */
+        #ui-layer {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            z-index: 10;
+            pointer-events: none;
+        }
+        
+        h1 {
+            margin: 0;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-shadow: 0 0 10px #00d2ff;
+        }
+
+        .subtitle {
+            font-size: 14px;
+            color: #aaa;
+        }
+
+        /* Controls Panel (Physics Lab) */
+        .control-panel {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(5px);
+            padding: 15px;
+            border-radius: 10px;
+            border: 1px solid #444;
+            color: white;
+            z-index: 10;
+            pointer-events: auto;
+            width: 200px;
+        }
+
+        .control-panel label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 14px;
+            color: #00d2ff;
+        }
+
+        .slider {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 6px;
+            border-radius: 5px;
+            background: #444;
+            outline: none;
+        }
+
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #00d2ff;
+            cursor: pointer;
+        }
+
+        /* Info Card (Popup) */
+        #info-card {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90%;
+            max-width: 400px;
+            background: rgba(16, 20, 30, 0.9);
+            backdrop-filter: blur(10px);
+            border: 1px solid #444;
+            border-left: 4px solid #00d2ff;
+            padding: 20px;
+            border-radius: 12px;
+            color: white;
+            display: none;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            transition: all 0.3s ease;
+            z-index: 20;
+        }
+
+        #info-card.active {
+            display: block;
+            animation: slideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        #planet-name {
+            font-size: 24px;
+            font-weight: 600;
+            color: #00d2ff;
+            margin-bottom: 5px;
+        }
+
+        #planet-desc {
+            font-size: 14px;
+            line-height: 1.6;
+            color: #ddd;
+        }
+
+        #close-btn {
+            position: absolute;
+            top: 10px;
+            right: 15px;
+            background: none;
+            border: none;
+            color: #666;
+            font-size: 20px;
+            cursor: pointer;
+        }
+        #close-btn:hover { color: white; }
+
+        /* Mission Badge & Progress */
+        .mission-container {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 10px;
+        }
+
+        .mission-badge {
+            background: rgba(255, 165, 0, 0.2);
+            border: 1px solid orange;
+            color: orange;
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            pointer-events: auto;
+            cursor: default;
+        }
+
+        .ar-toggle {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid white;
+            color: white;
+            padding: 5px 12px;
+            border-radius: 15px;
+            font-size: 12px;
+            cursor: pointer;
+            pointer-events: auto;
+            transition: background 0.3s;
+        }
+        .ar-toggle:hover { background: rgba(255, 255, 255, 0.3); }
+
+        /* Quiz Modal */
+        #quiz-modal {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            z-index: 100;
+            display: none;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .quiz-content {
+            background: #1a1a2e;
+            padding: 30px;
+            border-radius: 20px;
+            width: 90%;
+            max-width: 500px;
+            text-align: center;
+            border: 2px solid #00d2ff;
+            box-shadow: 0 0 20px rgba(0, 210, 255, 0.3);
+            color: white;
+        }
+
+        .quiz-btn {
+            display: block;
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            background: #16213e;
+            border: 1px solid #30475e;
+            color: white;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 16px;
+        }
+
+        .quiz-btn:hover { background: #00d2ff; color: #000; font-weight: bold; }
+
+        .reward-badge {
+            font-size: 60px;
+            margin: 10px 0;
+            animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translate(-50%, 20px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+        @keyframes popIn {
+            from { transform: scale(0); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- AR Simulated Background -->
+    <div id="ar-background"></div>
+
+    <div id="ui-layer">
+        <h1>AstroVerse AR</h1>
+        <div class="subtitle">Physics Lab & Mission Control</div>
+    </div>
+
+    <div class="mission-container">
+        <div class="mission-badge" id="mission-status">
+            <span>🚀 ภารกิจ: สำรวจดาว (0/5)</span>
+        </div>
+        <button class="ar-toggle" onclick="toggleAR()">👁️ จำลองโหมด AR</button>
+    </div>
+
+    <!-- Physics Lab Controls -->
+    <div class="control-panel">
+        <label>⚡ แรงโน้มถ่วง (Orbit Speed)</label>
+        <input type="range" min="0" max="200" value="50" class="slider" id="gravitySlider">
+        <div style="font-size: 10px; color: #aaa; margin-top: 5px; text-align: right;">ปรับความเร็วโคจร</div>
+    </div>
+
+    <!-- Info Popup -->
+    <div id="info-card">
+        <button id="close-btn" onclick="closeInfo()">×</button>
+        <div id="planet-name">ชื่อดาว</div>
+        <div id="planet-desc">รายละเอียด...</div>
+    </div>
+
+    <!-- Quiz Modal -->
+    <div id="quiz-modal">
+        <div class="quiz-content" id="quiz-question-box">
+            <h2>🧠 คำถามนักสำรวจ</h2>
+            <p style="margin-bottom: 20px; font-size: 18px;">ดาวเคราะห์ดวงใดที่ใหญ่ที่สุดในระบบสุริยะ?</p>
+            <button class="quiz-btn" onclick="checkAnswer(false)">A. โลก (Earth)</button>
+            <button class="quiz-btn" onclick="checkAnswer(true)">B. ดาวพฤหัสบดี (Jupiter)</button>
+            <button class="quiz-btn" onclick="checkAnswer(false)">C. ดาวเสาร์ (Saturn)</button>
+        </div>
+        
+        <div class="quiz-content" id="quiz-reward-box" style="display:none;">
+            <div class="reward-badge">🏆</div>
+            <h2 style="color: gold;">ภารกิจสำเร็จ!</h2>
+            <p>คุณได้รับตรา "นักสำรวจจักรวาลระดับสูง"</p>
+            <p style="color: #aaa; font-size: 14px;">คุณเข้าใจแล้วว่าการเรียนรู้ผ่านประสบการณ์จริงสนุกแค่ไหน!</p>
+            <button class="quiz-btn" style="background: gold; color: #000; font-weight: bold;" onclick="closeQuiz()">กลับสู่ห้องเรียน</button>
+        </div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script>
+        // --- Game State & Logic ---
+        const gameState = {
+            visitedPlanets: new Set(),
+            missionTarget: 5,
+            isQuizDone: false
+        };
+
+        const sceneConfig = {
+            baseRotationSpeed: 0.005,
+            orbitSpeedMultiplier: 0.5 // Controlled by slider
+        };
+
+        // --- Data ---
+        const planetData = {
+            "Sun": {
+                name: "ดวงอาทิตย์ (The Sun)",
+                desc: "ดาวฤกษ์เพียงดวงเดียวในระบบสุริยะ เป็นศูนย์กลางของแรงโน้มถ่วงและให้พลังงานแก่ดาวเคราะห์ทุกดวง"
+            },
+            "Mercury": { name: "ดาวพุธ (Mercury)", desc: "ดาวเคราะห์ที่อยู่ใกล้ดวงอาทิตย์ที่สุด ร้อนจัดในตอนกลางวันและหนาวจัดในตอนกลางคืน" },
+            "Venus": { name: "ดาวศุกร์ (Venus)", desc: "ฝาแฝดของโลก แต่ร้อนที่สุดในระบบสุริยะเพราะปรากฏการณ์เรือนกระจก" },
+            "Earth": { name: "โลก (Earth)", desc: "บ้านของเรา เพียงดวงเดียวที่มีสิ่งมีชีวิตและน้ำในสถานะของเหลว" },
+            "Mars": { name: "ดาวอังคาร (Mars)", desc: "ดาวแดง เป้าหมายต่อไปของการสำรวจมนุษย์ มีภูเขาไฟที่สูงที่สุดในระบบสุริยะ" },
+            "Jupiter": { name: "ดาวพฤหัสบดี (Jupiter)", desc: "พี่ใหญ่แห่งระบบสุริยะ เป็นดาวก๊าซยักษ์ที่มีจุดแดงใหญ่" },
+            "Saturn": { name: "ดาวเสาร์ (Saturn)", desc: "ราชินีแห่งวงแหวน วงแหวนสวยงามประกอบด้วยน้ำแข็งและก้อนหิน" },
+            "Uranus": { name: "ดาวยูเรนัส (Uranus)", desc: "ดาวยักษ์น้ำแข็ง หมุนรอบตัวเองในลักษณะตะแคงข้าง" },
+            "Neptune": { name: "ดาวเนปจูน (Neptune)", desc: "ดาวเคราะห์สีน้ำเงินเข้ม มีลมพายุรุนแรงและหนาวเย็นจัด" }
+        };
+
+        // --- Three.js Setup ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        
+        // Camera
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 40, 60);
+
+        // Renderer (Alpha true for AR transparency support)
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.setClearColor(0x000000, 1); // Start with black
+        container.appendChild(renderer.domElement);
+
+        // Controls
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.minDistance = 10;
+        controls.maxDistance = 200;
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0x333333);
+        scene.add(ambientLight);
+        const pointLight = new THREE.PointLight(0xffffff, 2, 300);
+        pointLight.position.set(0, 0, 0);
+        scene.add(pointLight);
+
+        // Stars (Make them hidden in AR mode)
+        let starsSystem;
+        function createStars() {
+            const geometry = new THREE.BufferGeometry();
+            const vertices = [];
+            for (let i = 0; i < 3000; i++) {
+                vertices.push(
+                    THREE.MathUtils.randFloatSpread(500),
+                    THREE.MathUtils.randFloatSpread(500),
+                    THREE.MathUtils.randFloatSpread(500)
+                );
+            }
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            const material = new THREE.PointsMaterial({ color: 0xffffff, size: 0.7 });
+            starsSystem = new THREE.Points(geometry, material);
+            scene.add(starsSystem);
+        }
+        createStars();
+
+        // --- Objects Creation ---
+        const planets = [];
+        const clickableObjects = [];
+
+        // Sun
+        const sun = new THREE.Mesh(
+            new THREE.SphereGeometry(5, 32, 32),
+            new THREE.MeshBasicMaterial({ color: 0xffcc00 })
+        );
+        sun.userData = { name: "Sun" };
+        scene.add(sun);
+        clickableObjects.push(sun);
+
+        // Sun Glow
+        const sunGlow = new THREE.Mesh(
+            new THREE.SphereGeometry(5.5, 32, 32),
+            new THREE.MeshBasicMaterial({ color: 0xffaa00, transparent: true, opacity: 0.3, side: THREE.BackSide })
+        );
+        scene.add(sunGlow);
+
+        function createPlanet(name, size, color, distance, speed) {
+            const orbitGroup = new THREE.Group();
+            scene.add(orbitGroup);
+
+            // Orbit Path
+            const path = new THREE.Mesh(
+                new THREE.RingGeometry(distance - 0.1, distance + 0.1, 64),
+                new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.1, transparent: true, side: THREE.DoubleSide })
+            );
+            path.rotation.x = Math.PI / 2;
+            scene.add(path);
+
+            // Planet
+            const planet = new THREE.Mesh(
+                new THREE.SphereGeometry(size, 32, 32),
+                new THREE.MeshStandardMaterial({ color: color, roughness: 0.7, metalness: 0.1 })
+            );
+            planet.position.x = distance;
+            planet.userData = { name: name, distance: distance, speed: speed, angle: Math.random() * Math.PI * 2 };
+            
+            orbitGroup.add(planet);
+            clickableObjects.push(planet);
+
+            // Rings for Saturn
+            if (name === "Saturn") {
+                const ring = new THREE.Mesh(
+                    new THREE.RingGeometry(size * 1.4, size * 2.2, 32),
+                    new THREE.MeshBasicMaterial({ color: 0xa89f91, opacity: 0.6, transparent: true, side: THREE.DoubleSide })
+                );
+                ring.rotation.x = Math.PI / 2.5;
+                planet.add(ring);
+            }
+
+            planets.push({ mesh: planet, group: orbitGroup, baseSpeed: speed, distance: distance });
+        }
+
+        // Initialize Planets
+        createPlanet("Mercury", 0.8, 0xaaaaaa, 8, 0.02);
+        createPlanet("Venus", 1.2, 0xe3bb76, 12, 0.015);
+        createPlanet("Earth", 1.3, 0x2233ff, 16, 0.01);
+        createPlanet("Mars", 1.0, 0xff3300, 20, 0.008);
+        createPlanet("Jupiter", 2.8, 0xd8ca9d, 28, 0.005);
+        createPlanet("Saturn", 2.4, 0xead6b8, 36, 0.004);
+        createPlanet("Uranus", 1.8, 0x4fd0e7, 44, 0.003);
+        createPlanet("Neptune", 1.7, 0x2b38aa, 50, 0.002);
+
+        // --- Interaction Logic ---
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        function onMouseClick(event) {
+            // Check if click was on UI (ignore) - handled by z-index mostly, but good to be safe if overlapping
+            if (event.target.closest('.control-panel') || event.target.closest('.mission-container')) return;
+
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(clickableObjects);
+
+            if (intersects.length > 0) {
+                const selectedObject = intersects[0].object;
+                const name = selectedObject.userData.name || selectedObject.parent.userData.name;
+                
+                if (name && planetData[name]) {
+                    showInfo(name);
+                    updateMission(name);
+                }
+            }
+        }
+
+        // Mission & Quiz Logic
+        function updateMission(planetName) {
+            if (!gameState.visitedPlanets.has(planetName)) {
+                gameState.visitedPlanets.add(planetName);
+                const count = gameState.visitedPlanets.size;
+                const statusEl = document.getElementById('mission-status');
+                
+                statusEl.innerHTML = `<span>🚀 ภารกิจ: สำรวจดาว (${count}/${gameState.missionTarget})</span>`;
+                statusEl.style.color = "#00d2ff";
+                statusEl.style.borderColor = "#00d2ff";
+
+                // Trigger Quiz
+                if (count === gameState.missionTarget && !gameState.isQuizDone) {
+                    setTimeout(() => {
+                        document.getElementById('quiz-modal').style.display = 'flex';
+                    }, 1000);
+                }
+            }
+        }
+
+        window.checkAnswer = function(isCorrect) {
+            if (isCorrect) {
+                document.getElementById('quiz-question-box').style.display = 'none';
+                document.getElementById('quiz-reward-box').style.display = 'block';
+                gameState.isQuizDone = true;
+            } else {
+                alert("ยังไม่ถูกครับ ลองอีกครั้งนะ!");
+            }
+        }
+
+        window.closeQuiz = function() {
+            document.getElementById('quiz-modal').style.display = 'none';
+            // Change Badge style to completed
+            const statusEl = document.getElementById('mission-status');
+            statusEl.innerHTML = `<span>🏆 Mission Completed!</span>`;
+            statusEl.style.background = "rgba(255, 215, 0, 0.2)";
+            statusEl.style.borderColor = "gold";
+            statusEl.style.color = "gold";
+        }
+
+        // --- Physics Lab: Gravity Slider ---
+        const gravitySlider = document.getElementById('gravitySlider');
+        gravitySlider.addEventListener('input', (e) => {
+            // Map 0-200 to 0-2.0 multiplier
+            sceneConfig.orbitSpeedMultiplier = e.target.value / 100;
+        });
+
+        // --- AR Simulation Logic ---
+        window.toggleAR = function() {
+            const arBg = document.getElementById('ar-background');
+            const isHidden = arBg.style.display === 'none' || arBg.style.display === '';
+            
+            if (isHidden) {
+                arBg.style.display = 'block';
+                renderer.setClearColor(0x000000, 0); // Transparent canvas
+                starsSystem.visible = false; // Hide stars in AR mode (usually hard to see against room)
+            } else {
+                arBg.style.display = 'none';
+                renderer.setClearColor(0x000000, 1); // Black canvas
+                starsSystem.visible = true;
+            }
+        }
+
+        // --- UI Logic ---
+        const infoCard = document.getElementById('info-card');
+        const nameEl = document.getElementById('planet-name');
+        const descEl = document.getElementById('planet-desc');
+
+        function showInfo(key) {
+            const data = planetData[key];
+            nameEl.textContent = data.name;
+            descEl.textContent = data.desc;
+            infoCard.classList.add('active');
+        }
+
+        window.closeInfo = function() {
+            infoCard.classList.remove('active');
+        }
+
+        window.addEventListener('click', onMouseClick);
+        window.addEventListener('touchstart', (e) => {
+            e.clientX = e.touches[0].clientX;
+            e.clientY = e.touches[0].clientY;
+            onMouseClick(e);
+        }, {passive: false});
+
+        // --- Animation Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Rotate Sun
+            sun.rotation.y += 0.002;
+
+            // Orbit Planets
+            planets.forEach(obj => {
+                // Apply physics multiplier
+                obj.mesh.userData.angle += obj.baseSpeed * sceneConfig.orbitSpeedMultiplier;
+                
+                // Position update
+                const x = Math.cos(obj.mesh.userData.angle) * obj.distance;
+                const z = Math.sin(obj.mesh.userData.angle) * obj.distance;
+                
+                obj.mesh.position.set(x, 0, z);
+                obj.mesh.rotation.y += 0.01;
+            });
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+    </script>
+</body>
+</html>
